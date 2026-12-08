@@ -1,25 +1,40 @@
-name: build ipa
+name: Build CattleGrid IPA
+
 on:
-    push:
-        branches:
-        - master
+  workflow_dispatch:
+  push:
+    branches:
+      - master
 
 jobs:
-    build:
-        runs-on: macOS-latest
-        steps:
-            - name: install dependencies
-              run: brew install ldid dpkg
-            - uses: actions/checkout@v2
-            - name: build
-              run: /usr/bin/xcodebuild -project CattleGrid.xcodeproj -scheme CattleGrid -configuration Release clean archive -archivePath buildArchive/CattleGrid.xcarchive CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENT="" ENTITLEMENTS_REQUIRED=NO
-            - name: export ipa
-              run: |
-                  mkdir -p ipa/Payload
-                  cp -R buildArchive/CattleGrid.xcarchive/Products/Applications/CattleGrid.app ipa/Payload/
-                  cd ipa
-                  /usr/bin/zip -r CattleGrid.ipa Payload
-            - uses: actions/upload-artifact@v2
-              with:
-                  path: ipa/CattleGrid.ipa
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
 
+      - name: Build Archive
+        run: |
+          xcodebuild \
+            -project CattleGrid.xcodeproj \
+            -scheme CattleGrid \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath buildArchive/CattleGrid.xcarchive \
+            clean archive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Inject NFC Entitlements & Export IPA
+        run: |
+          APP_PATH="buildArchive/CattleGrid.xcarchive/Products/Applications/CattleGrid.app"
+          codesign --force --sign - --entitlements CattleGrid/CattleGrid.entitlements "$APP_PATH"
+          mkdir -p ipa/Payload
+          cp -R "$APP_PATH" ipa/Payload/
+          cd ipa
+          zip -r CattleGrid.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CattleGrid-IPA
+          path: ipa/CattleGrid.ipa
